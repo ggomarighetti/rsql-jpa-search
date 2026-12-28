@@ -53,10 +53,10 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-06-15T17:29:14Z</project.build.outputTimestamp>
     <maven.compiler.release>17</maven.compiler.release>
-    <spring.boot.version>4.2.0</spring.boot.version>
+    <spring.boot.version>4.2.1</spring.boot.version>
     <rsql.parser.version>2.4.0</rsql.parser.version>
     <perplexhub.rsql.version>7.0.3</perplexhub.rsql.version>
-    <datasource-proxy.version>1.11.1</datasource-proxy.version>
+    <datasource-proxy.version>1.11.2</datasource-proxy.version>
     <expressly.version>6.0.0</expressly.version>
     <jacoco.version>0.8.16</jacoco.version>
     <jacoco.line.minimum>0.00</jacoco.line.minimum>
@@ -67,7 +67,7 @@
     <sonar.maven.plugin.version>5.9.0.7382</sonar.maven.plugin.version>
     <maven.deploy.plugin.version>3.2.0</maven.deploy.plugin.version>
     <maven.javadoc.plugin.version>3.12.0</maven.javadoc.plugin.version>
-    <maven.source.plugin.version>3.4.0</maven.source.plugin.version>
+    <maven.source.plugin.version>3.5.0</maven.source.plugin.version>
     <jreleaser.maven.plugin.version>1.27.0</jreleaser.maven.plugin.version>
     <cyclonedx.maven.plugin.version>2.9.3</cyclonedx.maven.plugin.version>
     <maven.artifact.plugin.version>3.7.0</maven.artifact.plugin.version>
