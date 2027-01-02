@@ -171,12 +171,12 @@ class RsqlPropertyTest {
     }
 
     @Test
-    void deferredSpecificationFailuresAreAlwaysWrapped() {
+    void deferredArgumentFailuresAreAlwaysWrapped() {
         RsqlBackendAdapter throwingBackend = new RsqlBackendAdapter() {
             @Override
             public <T> Specification<T> compile(RsqlCompilationRequest<T> request) {
                 return (root, query, criteriaBuilder) -> {
-                    throw new IllegalStateException("deferred");
+                    throw new IllegalArgumentException("deferred");
                 };
             }
         };

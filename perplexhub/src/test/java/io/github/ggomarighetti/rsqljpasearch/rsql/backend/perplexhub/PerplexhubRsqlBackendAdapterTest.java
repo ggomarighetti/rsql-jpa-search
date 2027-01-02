@@ -6,7 +6,10 @@ import cz.jirutka.rsql.parser.ast.RSQLVisitor;
 import io.github.ggomarighetti.rsqljpasearch.definition.SearchDefinition;
 import io.github.ggomarighetti.rsqljpasearch.rsql.RsqlAst;
 import io.github.ggomarighetti.rsqljpasearch.rsql.RsqlCompilationRequest;
+import io.github.ggomarighetti.rsqljpasearch.rsql.backend.RsqlBackendValidationContext;
 import io.github.ggomarighetti.rsqljpasearch.rsql.engine.SearchRsqlEngine;
+import io.github.ggomarighetti.rsqljpasearch.rsql.metadata.RsqlOperatorDescriptor;
+import io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperator;
 import io.github.ggomarighetti.rsqljpasearch.unit.TestTypes;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -21,13 +24,117 @@ import org.springframework.boot.convert.ApplicationConversionService;
 
 import static io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperators.EQUAL;
 import static io.github.ggomarighetti.rsqljpasearch.unit.ExceptionAssertions.thrownBy;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PerplexhubRsqlBackendAdapterTest {
+    private static final RsqlOperator CUSTOM = RsqlOperator.of("CUSTOM");
+
     private final PerplexhubRsqlBackendAdapter adapter = new PerplexhubRsqlBackendAdapter();
     private final SearchRsqlEngine engine = PerplexhubRsqlEngines.defaults();
+
+    @Test
+    void translatesExplicitWildcardsToLikePatterns() {
+        assertEquals("abc%", PerplexhubRsqlBackendAdapter.likePattern("abc*", '\\'));
+        assertEquals("%abc%", PerplexhubRsqlBackendAdapter.likePattern("%abc*", '\\'));
+        assertEquals("a\\_c", PerplexhubRsqlBackendAdapter.likePattern("a_c", '\\'));
+        assertEquals("100\\%*", PerplexhubRsqlBackendAdapter.likePattern("100\\%\\*", '\\'));
+        assertEquals("a\\\\b\\\\", PerplexhubRsqlBackendAdapter.likePattern("a\\\\b\\", '\\'));
+        assertEquals("a!!b!_%", PerplexhubRsqlBackendAdapter.likePattern("a!b_*", '!'));
+    }
+
+    @Test
+    void optionsReportBackendCapabilities() {
+        PerplexhubRsqlBackendAdapter optIn = new PerplexhubRsqlBackendAdapter(PerplexhubRsqlBackendOptions.builder()
+                .strictEquality(false)
+                .explicitLikeWildcards(true)
+                .toManySubqueries(true)
+                .build());
+
+        assertFalse(adapter.wildcardEquality());
+        assertTrue(adapter.duplicatesToManyMatches());
+        assertFalse(PerplexhubRsqlBackendOptions.defaults().explicitLikeWildcards());
+        assertFalse(PerplexhubRsqlBackendOptions.defaults().toManySubqueries());
+        assertTrue(optIn.wildcardEquality());
+        assertFalse(optIn.duplicatesToManyMatches());
+    }
+
+    @Test
+    void acceptsDefaultOperatorsAndCustomOperatorsWithAPredicate() {
+        SearchRsqlEngine custom = customOperatorEngine();
+        SearchDefinition<TestTypes.Product> definition = SearchDefinition.builder().entity(TestTypes.Product.class)
+                .fields(fields -> fields.add("email", String.class)
+                        .filterable(filter -> filter.allow(EQUAL).allow(CUSTOM, String.class, rules -> {})))
+                .build();
+
+        assertDoesNotThrow(() -> adapter.validate(new RsqlBackendValidationContext(
+                definition,
+                custom.operators(),
+                custom.jpaOperators(),
+                custom.conversionService())));
+    }
+
+    @Test
+    void registersApplicationAndLikePredicatesBeforeReadingTheAst() throws Exception {
+        SearchRsqlEngine custom = customOperatorEngine();
+        RsqlCompilationRequest<TestTypes.Product> request = new RsqlCompilationRequest<>(
+                "email==value",
+                ast(new UnsupportedNode()),
+                SearchDefinition.builder().entity(TestTypes.Product.class)
+                        .fields(fields -> fields.add("email", String.class)
+                                .filterable(filter -> filter.allow(EQUAL)))
+                        .build(),
+                false,
+                ApplicationConversionService.getSharedInstance(),
+                custom.operators(),
+                custom.jpaOperators());
+
+        for (Character escape : new Character[] {null, '!'}) {
+            PerplexhubRsqlBackendAdapter explicitLike = new PerplexhubRsqlBackendAdapter(
+                    PerplexhubRsqlBackendOptions.builder()
+                            .explicitLikeWildcards(true)
+                            .likeEscapeCharacter(escape)
+                            .build());
+
+            // Reaching the unsupported node means every predicate was registered first.
+            assertNotNull(thrownBy(
+                    IllegalArgumentException.class,
+                    () -> explicitLike.compile(request).toPredicate(root(), query(), criteriaBuilder())));
+        }
+    }
+
+    @Test
+    void leavesDistinctOffWhenToManyFiltersRunAsSubqueries() throws Exception {
+        PerplexhubRsqlBackendAdapter subqueries = new PerplexhubRsqlBackendAdapter(
+                PerplexhubRsqlBackendOptions.builder().toManySubqueries(true).build());
+        SearchDefinition<TestTypes.Product> definition = SearchDefinition.builder().entity(TestTypes.Product.class)
+                .fields(fields -> fields.add("email", String.class)
+                        .filterable(filter -> filter.allow(EQUAL)))
+                .build();
+        RsqlCompilationRequest<TestTypes.Product> request =
+                request("email==value", ast(new UnsupportedNode()), definition, true);
+        RecordingCriteriaQuery query = new RecordingCriteriaQuery();
+
+        assertNotNull(thrownBy(
+                IllegalArgumentException.class,
+                () -> subqueries.compile(request).toPredicate(root(), query.proxy(), criteriaBuilder())));
+
+        assertTrue(query.distinctValues.isEmpty());
+    }
+
+    private static SearchRsqlEngine customOperatorEngine() {
+        return PerplexhubRsqlEngines.builder()
+                .operator(
+                        RsqlOperatorDescriptor.builder(CUSTOM)
+                                .symbol("=custom=")
+                                .argumentType(String.class)
+                                .build(),
+                        context -> null)
+                .build();
+    }
 
     @Test
     void rejectsValidatedComparisonWhenSelectorIsMissingFromDefinition() {

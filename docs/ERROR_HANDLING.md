@@ -76,3 +76,12 @@ HTTP `400`. `SearchDefinitionValidationException` indicates an application
 configuration problem: unresolved entity paths, invalid custom operators,
 unsupported default operator profiles, or incompatible conversion/backend
 contracts should fail loudly during development, startup, or first use.
+
+Failures that are not caused by the request are not turned into validation
+errors. When the RSQL backend, a custom JPA predicate, or the free-text query
+specification throws while the query is built, only `IllegalArgumentException`
+is reported as `RSQL_RULES_FORBIDDEN` or `QUERY_RULES_FORBIDDEN`, because it is
+the conventional signal for a rejected value. Any other exception propagates
+unchanged so that it reaches your error monitoring as a server error instead of
+an HTTP `400`. Throw `IllegalArgumentException`, or the validation exception
+itself, from your own predicates and query specifications to reject a value.

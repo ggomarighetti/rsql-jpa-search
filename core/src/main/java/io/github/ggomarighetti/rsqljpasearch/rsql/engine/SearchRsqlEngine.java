@@ -102,6 +102,26 @@ public final class SearchRsqlEngine {
     }
 
     /**
+     * Reports whether the backend runs equality arguments as patterns.
+     *
+     * @return {@code true} when {@code ==} and {@code !=} are not literal
+     * @see RsqlBackendAdapter#wildcardEquality()
+     */
+    public boolean wildcardEquality() {
+        return backend.wildcardEquality();
+    }
+
+    /**
+     * Reports whether to-many filters compiled by the backend can repeat entities.
+     *
+     * @return {@code true} when duplicates must be removed by the caller
+     * @see RsqlBackendAdapter#duplicatesToManyMatches()
+     */
+    public boolean duplicatesToManyMatches() {
+        return backend.duplicatesToManyMatches();
+    }
+
+    /**
      * Verifies that a search definition is compatible with this engine.
      *
      * @param definition definition to validate
