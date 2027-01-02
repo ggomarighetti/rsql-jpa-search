@@ -2,6 +2,9 @@ package io.github.ggomarighetti.rsqljpasearch.compile;
 
 import io.github.ggomarighetti.rsqljpasearch.unit.TestRsqlEngines;
 import io.github.ggomarighetti.rsqljpasearch.definition.SearchDefinition;
+import io.github.ggomarighetti.rsqljpasearch.definition.SearchField;
+import io.github.ggomarighetti.rsqljpasearch.rsql.RsqlCompilationRequest;
+import io.github.ggomarighetti.rsqljpasearch.rsql.backend.RsqlBackendAdapter;
 import io.github.ggomarighetti.rsqljpasearch.protection.SearchProtectionException;
 import io.github.ggomarighetti.rsqljpasearch.query.validation.SearchQueryValidationException;
 import io.github.ggomarighetti.rsqljpasearch.path.SearchPath;
@@ -678,6 +681,80 @@ class SearchProtectionTest {
                                 org.springframework.boot.convert.ApplicationConversionService.getSharedInstance())
                         .build(),
                 policy);
+    }
+
+    @Test
+    void ignoreCaseEqualityIsNotCheckedAsPattern() {
+        SearchField<?> nameField = comparisonDefinition(SearchPolicy.defaults()).field("name").orElseThrow();
+
+        assertDoesNotThrow(() -> context(SearchPolicy.defaults())
+                .recordComparison(nameField, descriptor(IGNORE_CASE), 1, List.of("*50%_off*")));
+        assertRule(
+                thrownBy(SearchProtectionException.class, () -> context(SearchPolicy.builder()
+                        .filter(filter -> filter.text(text -> text.allowIgnoreCase(false)))
+                        .build())
+                        .recordComparison(nameField, descriptor(IGNORE_CASE), 1, List.of("abc"))),
+                "filter.text.allow-ignore-case", 1, 0);
+    }
+
+    @Test
+    void equalityOfWildcardBackendsFollowsTextPatternLimits() {
+        SearchDefinition<TestTypes.Product> definition = SearchDefinition.builder()
+                .entity(TestTypes.Product.class)
+                .fields(fields -> {
+                    fields.add("name", String.class).filterable(filter -> filter.allow(EQUAL, NOT_EQUAL));
+                    fields.add("amount", java.math.BigDecimal.class)
+                            .path("price")
+                            .filterable(filter -> filter.allow(EQUAL));
+                })
+                .build();
+        RsqlSearchGuard literal = new RsqlSearchGuard(TestRsqlEngines.defaults());
+        RsqlSearchGuard wildcard = new RsqlSearchGuard(TestRsqlEngines.builder()
+                .backend(new RsqlBackendAdapter() {
+                    @Override
+                    public <T> Specification<T> compile(RsqlCompilationRequest<T> request) {
+                        return Specification.unrestricted();
+                    }
+
+                    @Override
+                    public boolean wildcardEquality() {
+                        return true;
+                    }
+                })
+                .build());
+
+        assertDoesNotThrow(() -> literal.specification("name==*abc*", definition));
+        assertDoesNotThrow(() -> wildcard.specification("name==ab", definition));
+        assertDoesNotThrow(() -> wildcard.specification("name==abc*", definition));
+        assertDoesNotThrow(() -> wildcard.specification("name==^ab", definition));
+        assertDoesNotThrow(() -> wildcard.specification("amount==10", definition));
+        assertRule(
+                thrownBy(SearchProtectionException.class, () -> wildcard.specification("name==*abc", definition)),
+                "filter.text.allow-leading-wildcard", 1, 0);
+        assertRule(
+                thrownBy(SearchProtectionException.class, () -> wildcard.specification("name!=ab*", definition)),
+                "filter.text.min-literal-length", 2, 3);
+    }
+
+    @Test
+    void distinctConflictsOnlyWithSortsOutsideTheEntitySelection() {
+        SearchPolicy policy = SearchPolicy.builder()
+                .sorting(sorting -> sorting.allowIgnoreCase(true))
+                .build();
+        SearchSorting nameSorting = comparisonDefinition(policy).field("name").orElseThrow().sorting();
+
+        SearchProtectionContext plainSort = context(policy);
+        plainSort.recordDistinct();
+        plainSort.recordSort(nameSorting, Sort.Order.asc("name"));
+        SearchProtectionContext ignoreCaseWithoutDistinct = context(policy);
+        ignoreCaseWithoutDistinct.recordSort(nameSorting, Sort.Order.asc("name").ignoreCase());
+        SearchProtectionContext ignoreCaseWithDistinct = context(policy);
+        ignoreCaseWithDistinct.recordDistinct();
+        ignoreCaseWithDistinct.recordSort(nameSorting, Sort.Order.asc("name").ignoreCase());
+
+        assertEquals(false, plainSort.distinctConflictsWithSort());
+        assertEquals(false, ignoreCaseWithoutDistinct.distinctConflictsWithSort());
+        assertEquals(true, ignoreCaseWithDistinct.distinctConflictsWithSort());
     }
 
     private static SearchProtectionContext context(SearchPolicy policy) {

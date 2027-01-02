@@ -4,6 +4,7 @@ import io.github.ggomarighetti.rsqljpasearch.policy.SearchPolicy;
 import io.github.ggomarighetti.rsqljpasearch.protection.SearchProtectionException;
 import io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperator;
 import io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperators;
+import java.util.List;
 import java.util.Objects;
 
 final class SearchTextPatternGuard {
@@ -24,6 +25,10 @@ final class SearchTextPatternGuard {
         }
         for (String argument : arguments) {
             requireAtMost("filter.text.max-pattern-length", argument.length(), limits.maxPatternLength());
+            if (RsqlOperators.IGNORE_CASE.equals(operator)) {
+                // Case-insensitive equality compares the whole value: it has no wildcards.
+                continue;
+            }
             int wildcards = countWildcards(argument);
             requireAtMost("filter.text.max-wildcards", wildcards, limits.maxWildcards());
             boolean leading = startsWithWildcard(argument);
@@ -40,6 +45,21 @@ final class SearchTextPatternGuard {
             int literalLength = literalLength(argument);
             if (literalLength < limits.minLiteralLength()) {
                 throw exceeded("filter.text.min-literal-length", literalLength, limits.minLiteralLength());
+            }
+        }
+    }
+
+    /**
+     * Applies the pattern limits to equality arguments of a backend that runs
+     * {@code *} as a wildcard and {@code ^} as a case-insensitive marker.
+     */
+    void validateWildcardEquality(Iterable<String> arguments) {
+        for (String argument : arguments) {
+            boolean ignoreCase = argument.indexOf('^') >= 0;
+            if (argument.indexOf('*') >= 0) {
+                validate(ignoreCase ? RsqlOperators.IGNORE_CASE_LIKE : RsqlOperators.LIKE, List.of(argument));
+            } else if (ignoreCase) {
+                validate(RsqlOperators.IGNORE_CASE, List.of(argument));
             }
         }
     }

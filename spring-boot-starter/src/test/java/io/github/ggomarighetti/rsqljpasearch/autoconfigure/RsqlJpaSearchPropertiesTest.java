@@ -18,6 +18,8 @@ class RsqlJpaSearchPropertiesTest {
                 entry("rsql.jpa.search.rsql.enabled", "false"),
                 entry("rsql.jpa.search.rsql.perplexhub.strict-equality", "false"),
                 entry("rsql.jpa.search.rsql.perplexhub.like-escape-character", "!"),
+                entry("rsql.jpa.search.rsql.perplexhub.explicit-like-wildcards", "true"),
+                entry("rsql.jpa.search.rsql.perplexhub.to-many-subqueries", "true"),
                 entry("rsql.jpa.search.rsql.max-length", "101"),
                 entry("rsql.jpa.search.rsql.max-parentheses-depth", "4"),
                 entry("rsql.jpa.search.rsql.max-nodes", "20"),
@@ -91,6 +93,8 @@ class RsqlJpaSearchPropertiesTest {
         assertFalse(properties.getRsql().isEnabled());
         assertFalse(properties.getRsql().getPerplexhub().isStrictEquality());
         assertEquals('!', properties.getRsql().getPerplexhub().getLikeEscapeCharacter());
+        assertTrue(properties.getRsql().getPerplexhub().isExplicitLikeWildcards());
+        assertTrue(properties.getRsql().getPerplexhub().isToManySubqueries());
         assertEquals(101, properties.getRsql().getMaxLength());
         assertEquals(4, properties.getRsql().getMaxParenthesesDepth());
         assertEquals(20, properties.getRsql().getMaxNodes());

@@ -39,6 +39,7 @@ final class SearchProtectionContext {
     private int betweenRanges;
     private int relationSortOrders;
     private boolean distinct;
+    private boolean sortOutsideSelectList;
     private boolean queryPresent;
     private boolean unpagedInput;
     private boolean paged;
@@ -109,6 +110,10 @@ final class SearchProtectionContext {
         recordFilterTopology(field.filtering().topology());
     }
 
+    public void recordWildcardEquality(Iterable<String> arguments) {
+        textPatternGuard.validateWildcardEquality(arguments);
+    }
+
     public void recordOr(int branches, int selectorCount, int joinRootCount) {
         totalOrBranches += branches;
         requireAtMost("filter.max-or-branches", totalOrBranches, filterLimits.maxOrBranches());
@@ -172,6 +177,11 @@ final class SearchProtectionContext {
         if (order.getNullHandling() != Sort.NullHandling.NATIVE && !sortingLimits.allowNullHandling()) {
             throw exceeded("sorting.allow-null-handling", 1, 0);
         }
+        if (!topology.joinedPaths().isEmpty()
+                || order.isIgnoreCase()
+                || order.getNullHandling() != Sort.NullHandling.NATIVE) {
+            sortOutsideSelectList = true;
+        }
         for (String path : topology.joinedPaths()) {
             sortingJoinedPaths.add(path);
         }
@@ -216,6 +226,14 @@ final class SearchProtectionContext {
 
     public boolean distinct() {
         return distinct;
+    }
+
+    /**
+     * Reports whether the request sorts by an expression that a {@code SELECT DISTINCT}
+     * of the entity does not project, which PostgreSQL and other databases reject.
+     */
+    public boolean distinctConflictsWithSort() {
+        return distinct && sortOutsideSelectList;
     }
 
     private void recordFilterTopology(SearchPath.Topology topology) {

@@ -173,7 +173,37 @@ fields.add("reviewRating", Integer.class)
 
 When a to-many selector appears in the filter, the generated query uses
 `distinct(true)` to prevent duplicate root rows. Sorting through collection
-paths is rejected.
+paths is rejected. When the same request sorts by a relation, ignores case, or
+sets null handling, the filter moves into an `EXISTS` subquery instead, because
+databases reject `SELECT DISTINCT` with an `ORDER BY` outside the selected
+columns.
+
+Relations used by a filter are joined with `LEFT JOIN`, so an entity without
+the relation still matches the other branches of an `OR` and `IS_NULL` checks
+on the relation.
+
+By default all comparisons on a collection path are evaluated on the same
+joined element: `tag==urgent;tag==vip` matches nothing, and `tag!=urgent`
+matches entities that have some other tag. Set
+`rsql.jpa.search.rsql.perplexhub.to-many-subqueries=true` to evaluate each
+comparison on its own: the first filter then matches entities that have both
+tags, and a negated operator means that no element matches. See
+[Customization](CUSTOMIZATION.md#perplexhub-backend).
+
+### Operator semantics
+
+| Operator | Behavior |
+|---|---|
+| `IS_NULL`, `NOT_NULL` | The argument is optional. `false` inverts the check: `note=isnull=false` is `note=notnull=true` |
+| `IGNORE_CASE` | Case-insensitive equality of the whole value. `*` and `%` are plain text |
+| `LIKE`, `NOT_LIKE`, `IGNORE_CASE_LIKE`, `IGNORE_CASE_NOT_LIKE` | Substring search by default: the argument is wrapped in `%...%`, `%` and `_` are SQL wildcards and `*` is plain text |
+
+The default LIKE behavior comes from Perplexhub and does not match the
+`filter.text` limits, which describe `*` and `%` as the wildcards and `\` as
+the escape. Set `rsql.jpa.search.rsql.perplexhub.explicit-like-wildcards=true`
+to run exactly the pattern those limits validate: `name=like=abc*` is a prefix
+search, `name=like=abc` matches the whole value, `_` is plain text and `\*` or
+`\%` match the literal character.
 
 ## Sorting
 

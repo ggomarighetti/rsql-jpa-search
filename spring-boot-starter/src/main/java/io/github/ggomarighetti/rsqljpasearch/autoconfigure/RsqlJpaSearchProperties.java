@@ -194,6 +194,16 @@ class RsqlJpaSearchProperties {
             private boolean strictEquality = true;
             /** Optional escape character used by LIKE expressions. */
             private Character likeEscapeCharacter;
+            /**
+             * Whether LIKE operators match the argument as written, with * and % as the
+             * only wildcards, instead of always searching for a substring.
+             */
+            private boolean explicitLikeWildcards;
+            /**
+             * Whether each comparison on a to-many path becomes its own EXISTS subquery
+             * instead of sharing one joined row under DISTINCT.
+             */
+            private boolean toManySubqueries;
 
             public boolean isStrictEquality() {
                 return strictEquality;
@@ -209,6 +219,22 @@ class RsqlJpaSearchProperties {
 
             public void setLikeEscapeCharacter(Character likeEscapeCharacter) {
                 this.likeEscapeCharacter = likeEscapeCharacter;
+            }
+
+            public boolean isExplicitLikeWildcards() {
+                return explicitLikeWildcards;
+            }
+
+            public void setExplicitLikeWildcards(boolean explicitLikeWildcards) {
+                this.explicitLikeWildcards = explicitLikeWildcards;
+            }
+
+            public boolean isToManySubqueries() {
+                return toManySubqueries;
+            }
+
+            public void setToManySubqueries(boolean toManySubqueries) {
+                this.toManySubqueries = toManySubqueries;
             }
         }
     }

@@ -6,10 +6,13 @@ import io.github.ggomarighetti.rsqljpasearch.path.SearchPath;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.From;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import jakarta.persistence.metamodel.SingularAttribute;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -96,12 +99,27 @@ final class CriteriaSortApplicator {
         return orders;
     }
 
-    private static Path<?> path(Path<?> root, String path) {
+    private static Path<?> path(From<?, ?> root, String path) {
         Path<?> current = root;
         for (String segment : SearchPath.segments(path)) {
-            current = current.get(segment);
+            Path<?> next = current.get(segment);
+            // Path navigation joins an association with INNER and drops entities without
+            // it. Spring Data sorts through LEFT joins, so do the same here.
+            current = current instanceof From<?, ?> from
+                    && next.getModel() instanceof SingularAttribute<?, ?> attribute
+                    && attribute.isAssociation()
+                    ? leftJoin(from, segment)
+                    : next;
         }
         return current;
+    }
+
+    private static Join<?, ?> leftJoin(From<?, ?> from, String attribute) {
+        return from.getJoins().stream()
+                .filter(join -> join.getAttribute().getName().equals(attribute)
+                        && join.getJoinType() == JoinType.LEFT)
+                .findFirst()
+                .orElseGet(() -> from.join(attribute, JoinType.LEFT));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

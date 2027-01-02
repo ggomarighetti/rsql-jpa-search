@@ -45,6 +45,8 @@ class RsqlJpaSearchEngineAutoConfiguration {
         return PerplexhubRsqlBackendOptions.builder()
                 .strictEquality(perplexhub.isStrictEquality())
                 .likeEscapeCharacter(perplexhub.getLikeEscapeCharacter())
+                .explicitLikeWildcards(perplexhub.isExplicitLikeWildcards())
+                .toManySubqueries(perplexhub.isToManySubqueries())
                 .build();
     }
 

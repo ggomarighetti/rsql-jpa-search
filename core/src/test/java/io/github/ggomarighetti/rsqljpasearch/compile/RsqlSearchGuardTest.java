@@ -41,6 +41,7 @@ import static io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperators.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -76,7 +77,7 @@ class RsqlSearchGuardTest {
             @Override
             public <T> Specification<T> compile(RsqlCompilationRequest<T> request) {
                 return (root, query, criteriaBuilder) -> {
-                    throw new IllegalStateException("boom");
+                    throw new IllegalArgumentException("boom");
                 };
             }
         };
@@ -101,7 +102,7 @@ class RsqlSearchGuardTest {
         RsqlBackendAdapter throwingBackend = new RsqlBackendAdapter() {
             @Override
             public <T> Specification<T> compile(RsqlCompilationRequest<T> request) {
-                throw new IllegalStateException("boom");
+                throw new IllegalArgumentException("boom");
             }
         };
         RsqlSearchGuard throwingGuard = new RsqlSearchGuard(
@@ -117,6 +118,46 @@ class RsqlSearchGuardTest {
                 () -> throwingGuard.specification("taxId==20123456789", definition));
 
         assertValidationCode(exception, RsqlFilterValidationException.RULES_FORBIDDEN);
+    }
+
+    @Test
+    void propagatesBackendFailuresThatAreNotRejectedArguments() {
+        IllegalStateException deferredFailure = new IllegalStateException("deferred");
+        IllegalStateException immediateFailure = new IllegalStateException("immediate");
+        RsqlSearchGuard deferredGuard = new RsqlSearchGuard(
+                TestRsqlEngines.builder()
+                        .conversionService(ApplicationConversionService.getSharedInstance())
+                        .backend(new RsqlBackendAdapter() {
+                            @Override
+                            public <T> Specification<T> compile(RsqlCompilationRequest<T> request) {
+                                return (root, query, criteriaBuilder) -> {
+                                    throw deferredFailure;
+                                };
+                            }
+                        })
+                        .build(),
+                SearchPolicy.defaults());
+        RsqlSearchGuard immediateGuard = new RsqlSearchGuard(
+                TestRsqlEngines.builder()
+                        .conversionService(ApplicationConversionService.getSharedInstance())
+                        .backend(new RsqlBackendAdapter() {
+                            @Override
+                            public <T> Specification<T> compile(RsqlCompilationRequest<T> request) {
+                                throw immediateFailure;
+                            }
+                        })
+                        .build(),
+                SearchPolicy.defaults());
+        SearchDefinition<TestTypes.Product> definition = filters();
+        Specification<TestTypes.Product> specification =
+                deferredGuard.specification("taxId==20123456789", definition);
+
+        assertSame(deferredFailure, assertThrows(
+                IllegalStateException.class,
+                () -> specification.toPredicate(null, null, null)));
+        assertSame(immediateFailure, assertThrows(
+                IllegalStateException.class,
+                () -> immediateGuard.specification("taxId==20123456789", definition)));
     }
 
     @Test

@@ -65,6 +65,8 @@ rsql:
         perplexhub:
           strict-equality: true
           like-escape-character: "!"
+          explicit-like-wildcards: false
+          to-many-subqueries: false
 ```
 
 or by providing a bean:
@@ -75,9 +77,22 @@ PerplexhubRsqlBackendOptions perplexhubOptions() {
     return PerplexhubRsqlBackendOptions.builder()
             .strictEquality(true)
             .likeEscapeCharacter('!')
+            .explicitLikeWildcards(false)
+            .toManySubqueries(false)
             .build();
 }
 ```
+
+| Option | Default | Effect |
+|---|---|---|
+| `strict-equality` | `true` | `==` and `!=` compare literally. With `false`, `*` in a text argument is a wildcard and `^` ignores case, and those arguments must pass the `filter.text` limits |
+| `like-escape-character` | none | Escape character of LIKE patterns. With `explicit-like-wildcards` the default is `\` |
+| `explicit-like-wildcards` | `false` | LIKE operators match the argument as written: `*` and `%` are the only wildcards, `_` is plain text and `\` escapes the next character. With `false` every LIKE argument is a substring search |
+| `to-many-subqueries` | `false` | Each comparison on a to-many path becomes its own `EXISTS` subquery, so no `DISTINCT` is needed, `tag==a;tag==b` matches entities with both elements, and negated operators mean that no element matches. With `false` all comparisons share one joined element |
+
+The two `false` defaults keep the behavior of earlier releases. Enabling them
+changes the results of existing LIKE and to-many filters, so treat it as an API
+change for your clients.
 
 If you need Perplexhub behavior that is not exposed by these options, replace
 the `RsqlBackendAdapter` bean and compile `RsqlCompilationRequest<T>` yourself.
@@ -168,3 +183,12 @@ Register a `RsqlBackendAdapter` bean to replace the default Perplexhub-backed
 compiler, or a `RsqlParserFactory` through `SearchRsqlEngineCustomizer` to
 replace parser construction. Register one or more `SearchDefinitionValidator`
 beans to enforce additional runtime checks on completed definitions.
+
+A custom backend can override two optional methods of `RsqlBackendAdapter`.
+`wildcardEquality()` returns `true` when `==` and `!=` treat `*` or `^` in text
+arguments as pattern markers, so that those arguments pass the `filter.text`
+limits. `duplicatesToManyMatches()` returns `false` when to-many filters never
+repeat an entity, so that the compiler does not wrap them in `EXISTS` for sorts
+that `DISTINCT` cannot handle. A backend signals a rejected request value by
+throwing `IllegalArgumentException` or `RsqlFilterValidationException`; any
+other exception propagates as a server error.

@@ -64,9 +64,7 @@ final class QuerySearchGuard {
                 throw rulesForbidden();
             }
             return guardDeferredFailures(specification);
-        } catch (SearchQueryValidationException exception) {
-            throw exception;
-        } catch (RuntimeException exception) {
+        } catch (IllegalArgumentException exception) {
             throw new SearchQueryValidationException(
                     SearchQueryValidationException.QUERY_RULES_FORBIDDEN,
                     "Search query could not be compiled to a JPA Specification.",
@@ -91,13 +89,13 @@ final class QuerySearchGuard {
         return definition.effectiveLimits(policy);
     }
 
+    // Only IllegalArgumentException is treated as a rejected query term. Any other
+    // failure is a server-side problem and must not reach the client as a validation error.
     private static <T> Specification<T> guardDeferredFailures(Specification<T> specification) {
         return (root, query, criteriaBuilder) -> {
             try {
                 return specification.toPredicate(root, query, criteriaBuilder);
-            } catch (SearchQueryValidationException exception) {
-                throw exception;
-            } catch (RuntimeException exception) {
+            } catch (IllegalArgumentException exception) {
                 throw new SearchQueryValidationException(
                         SearchQueryValidationException.QUERY_RULES_FORBIDDEN,
                         "Search query could not be compiled to a JPA Predicate.",

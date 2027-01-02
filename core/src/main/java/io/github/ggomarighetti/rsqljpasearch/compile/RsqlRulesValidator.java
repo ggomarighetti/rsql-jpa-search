@@ -11,6 +11,7 @@ import io.github.ggomarighetti.rsqljpasearch.rsql.validation.RsqlValidationError
 import io.github.ggomarighetti.rsqljpasearch.policy.SearchPolicy;
 import io.github.ggomarighetti.rsqljpasearch.rsql.RsqlAst;
 import io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperator;
+import io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperators;
 import io.github.ggomarighetti.rsqljpasearch.rsql.metadata.RsqlOperatorDescriptor;
 import io.github.ggomarighetti.rsqljpasearch.rsql.metadata.RsqlOperatorRegistry;
 import java.util.ArrayDeque;
@@ -25,6 +26,7 @@ final class RsqlRulesValidator {
     private final RsqlOperatorRegistry operators;
     private final RsqlArgumentValidator argumentValidator;
     private final RsqlOrAnalyzer orAnalyzer;
+    private final boolean wildcardEquality;
 
     public RsqlRulesValidator(
             SearchDefinition<?> definition,
@@ -32,6 +34,17 @@ final class RsqlRulesValidator {
             SearchPolicy.Rsql limits,
             SearchProtectionContext protection,
             RsqlOperatorRegistry operators) {
+        this(definition, conversionService, limits, protection, operators, false);
+    }
+
+    public RsqlRulesValidator(
+            SearchDefinition<?> definition,
+            ConversionService conversionService,
+            SearchPolicy.Rsql limits,
+            SearchProtectionContext protection,
+            RsqlOperatorRegistry operators,
+            boolean wildcardEquality) {
+        this.wildcardEquality = wildcardEquality;
         this.definition = definition;
         this.limits = limits;
         this.protection = protection;
@@ -97,6 +110,12 @@ final class RsqlRulesValidator {
         // Enforce request protection before selector-specific semantic checks so
         // declared selectors cannot hide oversized arguments behind invalid input.
         protection.recordComparison(field, descriptor, arguments.size(), arguments);
+        if (wildcardEquality
+                && String.class.equals(field.filtering().type())
+                && (RsqlOperators.EQUAL.equals(descriptor.operator())
+                        || RsqlOperators.NOT_EQUAL.equals(descriptor.operator()))) {
+            protection.recordWildcardEquality(arguments);
+        }
         if (!isFilteringAllowed(field, comparison, descriptor, path, errors)) {
             return;
         }

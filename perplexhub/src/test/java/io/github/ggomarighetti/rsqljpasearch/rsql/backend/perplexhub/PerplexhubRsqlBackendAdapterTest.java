@@ -22,12 +22,39 @@ import org.springframework.boot.convert.ApplicationConversionService;
 import static io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperators.EQUAL;
 import static io.github.ggomarighetti.rsqljpasearch.unit.ExceptionAssertions.thrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PerplexhubRsqlBackendAdapterTest {
     private final PerplexhubRsqlBackendAdapter adapter = new PerplexhubRsqlBackendAdapter();
     private final SearchRsqlEngine engine = PerplexhubRsqlEngines.defaults();
+
+    @Test
+    void translatesExplicitWildcardsToLikePatterns() {
+        assertEquals("abc%", PerplexhubRsqlBackendAdapter.likePattern("abc*", '\\'));
+        assertEquals("%abc%", PerplexhubRsqlBackendAdapter.likePattern("%abc*", '\\'));
+        assertEquals("a\\_c", PerplexhubRsqlBackendAdapter.likePattern("a_c", '\\'));
+        assertEquals("100\\%*", PerplexhubRsqlBackendAdapter.likePattern("100\\%\\*", '\\'));
+        assertEquals("a\\\\b\\\\", PerplexhubRsqlBackendAdapter.likePattern("a\\\\b\\", '\\'));
+        assertEquals("a!!b!_%", PerplexhubRsqlBackendAdapter.likePattern("a!b_*", '!'));
+    }
+
+    @Test
+    void optionsReportBackendCapabilities() {
+        PerplexhubRsqlBackendAdapter optIn = new PerplexhubRsqlBackendAdapter(PerplexhubRsqlBackendOptions.builder()
+                .strictEquality(false)
+                .explicitLikeWildcards(true)
+                .toManySubqueries(true)
+                .build());
+
+        assertFalse(adapter.wildcardEquality());
+        assertTrue(adapter.duplicatesToManyMatches());
+        assertFalse(PerplexhubRsqlBackendOptions.defaults().explicitLikeWildcards());
+        assertFalse(PerplexhubRsqlBackendOptions.defaults().toManySubqueries());
+        assertTrue(optIn.wildcardEquality());
+        assertFalse(optIn.duplicatesToManyMatches());
+    }
 
     @Test
     void rejectsValidatedComparisonWhenSelectorIsMissingFromDefinition() {

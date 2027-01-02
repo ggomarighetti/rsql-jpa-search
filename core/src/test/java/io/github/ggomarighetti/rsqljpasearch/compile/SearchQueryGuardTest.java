@@ -176,7 +176,7 @@ class QuerySearchGuardTest {
         SearchDefinition<TestTypes.Product> definition = SearchDefinition.builder().entity(TestTypes.Product.class)
                 .fields(fields -> fields.add("name", String.class))
                 .query(query -> query.specification(term -> (root, criteria, builder) -> {
-                    throw new IllegalStateException("boom");
+                    throw new IllegalArgumentException("boom");
                 }))
                 .build();
 
@@ -210,11 +210,37 @@ class QuerySearchGuardTest {
     }
 
     @Test
+    void propagatesQueryFailuresThatAreNotRejectedTerms() {
+        IllegalStateException deferredFailure = new IllegalStateException("deferred");
+        IllegalStateException immediateFailure = new IllegalStateException("immediate");
+        SearchDefinition<TestTypes.Product> deferred = SearchDefinition.builder().entity(TestTypes.Product.class)
+                .fields(fields -> fields.add("name", String.class))
+                .query(query -> query.specification(term -> (root, criteria, builder) -> {
+                    throw deferredFailure;
+                }))
+                .build();
+        SearchDefinition<TestTypes.Product> immediate = SearchDefinition.builder().entity(TestTypes.Product.class)
+                .fields(fields -> fields.add("name", String.class))
+                .query(query -> query.specification(term -> {
+                    throw immediateFailure;
+                }))
+                .build();
+        var specification = guard.specification("tablet", deferred);
+
+        assertSame(deferredFailure, assertThrows(
+                IllegalStateException.class,
+                () -> specification.toPredicate(null, null, null)));
+        assertSame(immediateFailure, assertThrows(
+                IllegalStateException.class,
+                () -> guard.specification("tablet", immediate)));
+    }
+
+    @Test
     void wrapsQuerySpecificationFailures() {
         SearchDefinition<TestTypes.Product> definition = SearchDefinition.builder().entity(TestTypes.Product.class)
                 .fields(fields -> fields.add("name", String.class))
                 .query(query -> query.specification(term -> {
-                    throw new IllegalStateException("boom");
+                    throw new IllegalArgumentException("boom");
                 }))
                 .build();
 

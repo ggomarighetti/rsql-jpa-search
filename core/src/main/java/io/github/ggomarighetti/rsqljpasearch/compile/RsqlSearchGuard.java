@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.WeakHashMap;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -100,7 +102,8 @@ final class RsqlSearchGuard {
                             engine.conversionService(),
                             effectivePolicy.rsql(),
                             protection,
-                            engine.operators())
+                            engine.operators(),
+                            engine.wildcardEquality())
                     .validate(ast);
         } catch (RsqlFilterValidationException
                 | SearchProtectionException
@@ -121,20 +124,54 @@ final class RsqlSearchGuard {
         }
         protection.completeFilter();
         try {
-            return guardDeferredFailures(engine.compile(new RsqlCompilationRequest<>(
-                    rsql,
-                    ast,
-                    definition,
-                    distinct,
-                    engine.conversionService(),
-                    engine.operators(),
-                    engine.jpaOperators())));
-        } catch (RuntimeException exception) {
+            Specification<T> compiled = compile(rsql, ast, definition, distinct);
+            if (distinct && engine.duplicatesToManyMatches()) {
+                Specification<T> withDistinct = compiled;
+                // The sort is validated after the filter, so the choice waits until the query is built.
+                compiled = (root, query, criteriaBuilder) -> (protection.distinctConflictsWithSort()
+                                ? existsForSameEntity(compile(rsql, ast, definition, false), definition.entity())
+                                : withDistinct)
+                        .toPredicate(root, query, criteriaBuilder);
+            }
+            return guardDeferredFailures(compiled);
+        } catch (IllegalArgumentException exception) {
             throw new RsqlFilterValidationException(
                     RsqlFilterValidationException.RULES_FORBIDDEN,
                     "RSQL filter could not be compiled to a JPA Specification.",
                     exception);
         }
+    }
+
+    private <T> Specification<T> compile(
+            String rsql,
+            RsqlAst ast,
+            SearchDefinition<T> definition,
+            boolean distinct) {
+        return Objects.requireNonNull(
+                engine.compile(new RsqlCompilationRequest<>(
+                        rsql,
+                        ast,
+                        definition,
+                        distinct,
+                        engine.conversionService(),
+                        engine.operators(),
+                        engine.jpaOperators())),
+                "compiled specification must not be null");
+    }
+
+    /**
+     * Keeps one row per entity without {@code DISTINCT} by moving the joined filter into
+     * {@code EXISTS (select 1 from Entity e where e = root and filter)}.
+     */
+    private static <T> Specification<T> existsForSameEntity(Specification<T> filter, Class<T> entity) {
+        return (root, query, criteriaBuilder) -> {
+            Subquery<Integer> subquery = query.subquery(Integer.class);
+            Root<T> candidate = subquery.from(entity);
+            subquery.select(criteriaBuilder.literal(1)).where(
+                    criteriaBuilder.equal(candidate, root),
+                    filter.toPredicate(candidate, query, criteriaBuilder));
+            return criteriaBuilder.exists(subquery);
+        };
     }
 
     private SearchPolicy effectivePolicy(SearchDefinition<?> definition) {
@@ -163,14 +200,13 @@ final class RsqlSearchGuard {
         return false;
     }
 
+    // Only IllegalArgumentException is treated as a rejected request value. Any other
+    // failure is a server-side problem and must not reach the client as a validation error.
     private static <T> Specification<T> guardDeferredFailures(Specification<T> specification) {
-        Objects.requireNonNull(specification, "compiled specification must not be null");
         return (root, query, criteriaBuilder) -> {
             try {
                 return specification.toPredicate(root, query, criteriaBuilder);
-            } catch (RsqlFilterValidationException exception) {
-                throw exception;
-            } catch (RuntimeException exception) {
+            } catch (IllegalArgumentException exception) {
                 throw new RsqlFilterValidationException(
                         RsqlFilterValidationException.RULES_FORBIDDEN,
                         "RSQL filter could not be compiled to a JPA Predicate.",

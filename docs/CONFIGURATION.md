@@ -27,7 +27,7 @@ property set. At a high level, the policy groups are:
 | `rsql` | Parser enablement, raw filter length, parenthesis depth, AST size and depth |
 | `rsql.perplexhub` | Options for the bundled Perplexhub-backed JPA compiler |
 | `filter` | Comparison counts, arguments, `IN`, `NOT IN`, ranges, negation, OR complexity, joins, and to-many filtering |
-| `filter.like` | LIKE pattern length, literal length, wildcard placement/count, and case-insensitive LIKE support |
+| `filter.text` | LIKE pattern length, literal length, wildcard placement/count, and case-insensitive LIKE support |
 | `paging` | Page number, size, offset, unpaged requests, and page/slice topology |
 | `sorting` | Sort order count, relation sorting, case handling, null handling, joins, and to-many rejection |
 | `query` | Query text length and risky combinations with to-many filtering, relation sorting, or unpaged requests |
