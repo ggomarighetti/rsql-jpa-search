@@ -3,6 +3,8 @@ package io.github.ggomarighetti.rsqljpasearch.unit;
 import io.github.ggomarighetti.rsqljpasearch.filter.FilterValidationResult;
 import io.github.ggomarighetti.rsqljpasearch.page.SearchPaging;
 import io.github.ggomarighetti.rsqljpasearch.query.SearchQuery;
+import io.github.ggomarighetti.rsqljpasearch.rsql.RsqlCompilationRequest;
+import io.github.ggomarighetti.rsqljpasearch.rsql.backend.RsqlBackendAdapter;
 import io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperator;
 import io.github.ggomarighetti.rsqljpasearch.rsql.jpa.RsqlJpaPredicateContext;
 import io.github.ggomarighetti.rsqljpasearch.rsql.metadata.RsqlOperatorArity;
@@ -24,6 +26,7 @@ import org.hibernate.validator.cfg.defs.MinDef;
 import org.hibernate.validator.cfg.defs.SizeDef;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import static io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperators.EQUAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -35,6 +38,19 @@ import static org.springframework.data.domain.Sort.Direction.ASC;
 import static org.springframework.data.domain.Sort.Direction.DESC;
 
 class SmallApiCoverageTest {
+    @Test
+    void backendAdapterDefaultsDescribeALiteralJoiningBackend() {
+        RsqlBackendAdapter backend = new RsqlBackendAdapter() {
+            @Override
+            public <T> Specification<T> compile(RsqlCompilationRequest<T> request) {
+                return Specification.unrestricted();
+            }
+        };
+
+        assertFalse(backend.wildcardEquality());
+        assertTrue(backend.duplicatesToManyMatches());
+    }
+
     @Test
     void disabledPagingRejectsValuesAndReturnsNoViolations() {
         SearchPaging paging = SearchPaging.disabled();

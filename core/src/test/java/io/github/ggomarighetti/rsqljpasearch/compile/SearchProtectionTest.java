@@ -702,7 +702,7 @@ class SearchProtectionTest {
         SearchDefinition<TestTypes.Product> definition = SearchDefinition.builder()
                 .entity(TestTypes.Product.class)
                 .fields(fields -> {
-                    fields.add("name", String.class).filterable(filter -> filter.allow(EQUAL, NOT_EQUAL));
+                    fields.add("name", String.class).filterable(filter -> filter.allow(EQUAL, NOT_EQUAL, IN));
                     fields.add("amount", java.math.BigDecimal.class)
                             .path("price")
                             .filterable(filter -> filter.allow(EQUAL));
@@ -727,6 +727,8 @@ class SearchProtectionTest {
         assertDoesNotThrow(() -> wildcard.specification("name==ab", definition));
         assertDoesNotThrow(() -> wildcard.specification("name==abc*", definition));
         assertDoesNotThrow(() -> wildcard.specification("name==^ab", definition));
+        assertDoesNotThrow(() -> wildcard.specification("name==^abc*", definition));
+        assertDoesNotThrow(() -> wildcard.specification("name=in=(*abc)", definition));
         assertDoesNotThrow(() -> wildcard.specification("amount==10", definition));
         assertRule(
                 thrownBy(SearchProtectionException.class, () -> wildcard.specification("name==*abc", definition)),
@@ -739,7 +741,7 @@ class SearchProtectionTest {
     @Test
     void distinctConflictsOnlyWithSortsOutsideTheEntitySelection() {
         SearchPolicy policy = SearchPolicy.builder()
-                .sorting(sorting -> sorting.allowIgnoreCase(true))
+                .sorting(sorting -> sorting.allowIgnoreCase(true).allowNullHandling(true))
                 .build();
         SearchSorting nameSorting = comparisonDefinition(policy).field("name").orElseThrow().sorting();
 
@@ -751,10 +753,14 @@ class SearchProtectionTest {
         SearchProtectionContext ignoreCaseWithDistinct = context(policy);
         ignoreCaseWithDistinct.recordDistinct();
         ignoreCaseWithDistinct.recordSort(nameSorting, Sort.Order.asc("name").ignoreCase());
+        SearchProtectionContext nullHandlingWithDistinct = context(policy);
+        nullHandlingWithDistinct.recordDistinct();
+        nullHandlingWithDistinct.recordSort(nameSorting, Sort.Order.asc("name").nullsFirst());
 
         assertEquals(false, plainSort.distinctConflictsWithSort());
         assertEquals(false, ignoreCaseWithoutDistinct.distinctConflictsWithSort());
         assertEquals(true, ignoreCaseWithDistinct.distinctConflictsWithSort());
+        assertEquals(true, nullHandlingWithDistinct.distinctConflictsWithSort());
     }
 
     private static SearchProtectionContext context(SearchPolicy policy) {
