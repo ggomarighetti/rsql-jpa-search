@@ -41,7 +41,7 @@ For verification using the downloaded release evidence:
 ```bash
 gh attestation verify artifact.jar \
   --repo ggomarighetti/rsql-jpa-search \
-  --bundle rsql-jpa-search-2.0.1-provenance.intoto.jsonl \
+  --bundle rsql-jpa-search-2.0.2-provenance.intoto.jsonl \
   --signer-workflow ggomarighetti/rsql-jpa-search/.github/workflows/release.yml \
   --deny-self-hosted-runners
 ```
