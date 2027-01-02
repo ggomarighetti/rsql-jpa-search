@@ -31,8 +31,8 @@ import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
-import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -53,7 +53,7 @@ public final class PerplexhubRsqlBackendAdapter implements RsqlBackendAdapter {
             RsqlOperators.NOT_BETWEEN, RsqlOperators.BETWEEN);
     // Perplexhub joins many-to-one and many-to-many paths with INNER unless hinted, which
     // drops rows that another OR branch or an IS NULL check on the relation still matches.
-    private static final Map<String, JoinType> LEFT_JOINS = new AbstractMap<>() {
+    private static final Map<String, JoinType> LEFT_JOINS = new HashMap<>() {
         @Override
         public boolean containsKey(Object key) {
             return true;
@@ -62,11 +62,6 @@ public final class PerplexhubRsqlBackendAdapter implements RsqlBackendAdapter {
         @Override
         public JoinType get(Object key) {
             return JoinType.LEFT;
-        }
-
-        @Override
-        public Set<Entry<String, JoinType>> entrySet() {
-            return Set.of();
         }
     };
 

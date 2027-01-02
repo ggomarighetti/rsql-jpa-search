@@ -11,7 +11,11 @@ import io.github.ggomarighetti.rsqljpasearch.integration.regression.StaffReposit
 import io.github.ggomarighetti.rsqljpasearch.integration.regression.Team;
 import io.github.ggomarighetti.rsqljpasearch.integration.regression.Ticket;
 import io.github.ggomarighetti.rsqljpasearch.integration.regression.TicketRepository;
+import io.github.ggomarighetti.rsqljpasearch.policy.SearchPolicy;
+import io.github.ggomarighetti.rsqljpasearch.rsql.backend.perplexhub.PerplexhubRsqlEngines;
+import io.github.ggomarighetti.rsqljpasearch.rsql.validation.RsqlFilterValidationException;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,12 +26,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.format.support.DefaultFormattingConversionService;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import static io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperators.EQUAL;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import static io.github.ggomarighetti.rsqljpasearch.integration.SearchRegressionFixtures.BILLING_URGENT_VIP;
 import static io.github.ggomarighetti.rsqljpasearch.integration.SearchRegressionFixtures.NO_TEAM_NO_TAGS;
@@ -85,6 +91,7 @@ class SearchRegressionPostgresIT {
                 .containsExactly(SUPPORT_VIP, BILLING_URGENT_VIP, SUPPORT_URGENT);
         assertThat(titles("note=notnull=false", byTitle())).containsExactly(NO_TEAM_NO_TAGS);
         assertThat(titles("note=isnull=true", byTitle())).containsExactly(NO_TEAM_NO_TAGS);
+        assertThat(titles("note=isnull=", byTitle())).containsExactly(NO_TEAM_NO_TAGS);
         assertThat(titles("team=isnull=false", byTitle()))
                 .containsExactly(SUPPORT_VIP, BILLING_URGENT_VIP, SUPPORT_URGENT);
     }
@@ -142,6 +149,31 @@ class SearchRegressionPostgresIT {
         assertThat(tickets.findAll(byStatus.specification(), byStatus.pageable()))
                 .extracting(Ticket::getTitle)
                 .containsExactly("OPEN");
+    }
+
+    @Test
+    void valueTheBackendCannotConvertStaysAFilterValidationError() {
+        AtomicBoolean unknown = new AtomicBoolean();
+        DefaultFormattingConversionService conversion = new DefaultFormattingConversionService();
+        // A converter whose answer changes between validation and execution, like a lookup.
+        conversion.addConverter(String.class, Long.class, source -> {
+            if (unknown.get()) {
+                throw new IllegalStateException("unknown ticket " + source);
+            }
+            return Long.valueOf(source);
+        });
+        SearchCompiler lookups = new SearchCompiler(
+                PerplexhubRsqlEngines.builder().conversionService(conversion).build(), SearchPolicy.defaults());
+        SearchDefinition<Ticket> definition = SearchDefinition.builder().entity(Ticket.class)
+                .fields(fields -> fields.add("number", Long.class).path("id")
+                        .filterable(filter -> filter.allow(EQUAL)))
+                .paging()
+                .build();
+        CompiledSearch<Ticket> compiled = lookups.compile("number==1", null, PageRequest.of(0, 10), definition);
+        unknown.set(true);
+
+        assertThatThrownBy(() -> tickets.findAll(compiled.specification(), compiled.pageable()))
+                .isInstanceOf(RsqlFilterValidationException.class);
     }
 
     @Test
