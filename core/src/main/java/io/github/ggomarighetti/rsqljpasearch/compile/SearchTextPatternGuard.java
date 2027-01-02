@@ -25,27 +25,30 @@ final class SearchTextPatternGuard {
         }
         for (String argument : arguments) {
             requireAtMost("filter.text.max-pattern-length", argument.length(), limits.maxPatternLength());
-            if (RsqlOperators.IGNORE_CASE.equals(operator)) {
-                // Case-insensitive equality compares the whole value: it has no wildcards.
-                continue;
+            // Case-insensitive equality compares the whole value: it has no wildcards.
+            if (!RsqlOperators.IGNORE_CASE.equals(operator)) {
+                validateWildcards(argument);
             }
-            int wildcards = countWildcards(argument);
-            requireAtMost("filter.text.max-wildcards", wildcards, limits.maxWildcards());
-            boolean leading = startsWithWildcard(argument);
-            boolean trailing = endsWithWildcard(argument);
-            if (leading && !limits.allowLeadingWildcard()) {
-                throw exceeded("filter.text.allow-leading-wildcard", 1, 0);
-            }
-            if (trailing && !limits.allowTrailingWildcard()) {
-                throw exceeded("filter.text.allow-trailing-wildcard", 1, 0);
-            }
-            if (leading && trailing && !limits.allowContains()) {
-                throw exceeded("filter.text.allow-contains", 1, 0);
-            }
-            int literalLength = literalLength(argument);
-            if (literalLength < limits.minLiteralLength()) {
-                throw exceeded("filter.text.min-literal-length", literalLength, limits.minLiteralLength());
-            }
+        }
+    }
+
+    private void validateWildcards(String argument) {
+        int wildcards = countWildcards(argument);
+        requireAtMost("filter.text.max-wildcards", wildcards, limits.maxWildcards());
+        boolean leading = startsWithWildcard(argument);
+        boolean trailing = endsWithWildcard(argument);
+        if (leading && !limits.allowLeadingWildcard()) {
+            throw exceeded("filter.text.allow-leading-wildcard", 1, 0);
+        }
+        if (trailing && !limits.allowTrailingWildcard()) {
+            throw exceeded("filter.text.allow-trailing-wildcard", 1, 0);
+        }
+        if (leading && trailing && !limits.allowContains()) {
+            throw exceeded("filter.text.allow-contains", 1, 0);
+        }
+        int literalLength = literalLength(argument);
+        if (literalLength < limits.minLiteralLength()) {
+            throw exceeded("filter.text.min-literal-length", literalLength, limits.minLiteralLength());
         }
     }
 

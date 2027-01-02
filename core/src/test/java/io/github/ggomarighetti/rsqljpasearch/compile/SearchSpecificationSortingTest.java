@@ -5,6 +5,7 @@ import io.github.ggomarighetti.rsqljpasearch.policy.SearchPolicy;
 import io.github.ggomarighetti.rsqljpasearch.rsql.RsqlCompilationRequest;
 import io.github.ggomarighetti.rsqljpasearch.rsql.backend.RsqlBackendAdapter;
 import io.github.ggomarighetti.rsqljpasearch.rsql.operator.RsqlOperators;
+import io.github.ggomarighetti.rsqljpasearch.sort.SearchSorting;
 import io.github.ggomarighetti.rsqljpasearch.unit.TestRsqlEngines;
 import io.github.ggomarighetti.rsqljpasearch.unit.TestTypes;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -149,7 +150,7 @@ class SearchSpecificationSortingTest {
                 TestRsqlEngines.builder().backend(backend(filter, distinctRequests, false)).build(), policy);
         SearchDefinition<TestTypes.Product> definition = SearchDefinition.builder().entity(TestTypes.Product.class)
                 .fields(fields -> {
-                    fields.add("email", String.class).sortable(sorting -> sorting.allowIgnoreCase());
+                    fields.add("email", String.class).sortable(SearchSorting.Builder::allowIgnoreCase);
                     fields.add("reviewRating", Integer.class)
                             .path("reviews.rating")
                             .filterable(operators -> operators.allow(RsqlOperators.EQUAL));

@@ -4,6 +4,7 @@ import io.github.ggomarighetti.rsqljpasearch.definition.SearchDefinition;
 import io.github.ggomarighetti.rsqljpasearch.integration.regression.Tag;
 import io.github.ggomarighetti.rsqljpasearch.integration.regression.Team;
 import io.github.ggomarighetti.rsqljpasearch.integration.regression.Ticket;
+import io.github.ggomarighetti.rsqljpasearch.sort.SearchSorting;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.data.domain.Sort;
 
@@ -45,7 +46,7 @@ final class SearchRegressionFixtures {
                 .fields(fields -> {
                     fields.add("title", String.class)
                             .filterable(filter -> filter.allow(EQUAL, LIKE, NOT_LIKE, IGNORE_CASE_LIKE, IGNORE_CASE))
-                            .sortable(sort -> sort.allowIgnoreCase());
+                            .sortable(SearchSorting.Builder::allowIgnoreCase);
                     fields.add("status", String.class).filterable(filter -> filter.allow(EQUAL, NOT_EQUAL, IN));
                     fields.add("note", String.class).filterable(filter -> filter.allow(EQUAL, IS_NULL, NOT_NULL));
                     fields.add("team", String.class).path("team.name")

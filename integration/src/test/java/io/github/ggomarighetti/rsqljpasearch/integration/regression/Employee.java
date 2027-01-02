@@ -15,4 +15,8 @@ public class Employee extends Staff {
         super(name, team);
         this.level = level;
     }
+
+    public Integer getLevel() {
+        return level;
+    }
 }

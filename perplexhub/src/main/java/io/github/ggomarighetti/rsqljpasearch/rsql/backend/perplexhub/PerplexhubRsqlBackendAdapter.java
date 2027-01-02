@@ -88,7 +88,12 @@ public final class PerplexhubRsqlBackendAdapter implements RsqlBackendAdapter {
                 query.distinct(true);
             }
             PredicateContext context = new PredicateContext(
-                    request, root, query, criteriaBuilder, options.toManySubqueries());
+                    request,
+                    root,
+                    query,
+                    criteriaBuilder,
+                    options.toManySubqueries(),
+                    customPredicates(request.operators(), request.jpaOperators()));
             return context.predicate(request.ast().node());
         };
     }
@@ -175,20 +180,20 @@ public final class PerplexhubRsqlBackendAdapter implements RsqlBackendAdapter {
      */
     static String likePattern(String argument, char escape) {
         StringBuilder pattern = new StringBuilder(argument.length() + 4);
+        boolean literal = false;
         for (int index = 0; index < argument.length(); index++) {
             char current = argument.charAt(index);
-            boolean escaped = current == '\\' && index + 1 < argument.length();
-            if (escaped) {
-                current = argument.charAt(++index);
-            }
-            if (!escaped && (current == '*' || current == '%')) {
+            if (!literal && current == '\\' && index + 1 < argument.length()) {
+                literal = true;
+            } else if (!literal && (current == '*' || current == '%')) {
                 pattern.append('%');
-                continue;
+            } else {
+                if (current == '%' || current == '_' || current == escape) {
+                    pattern.append(escape);
+                }
+                pattern.append(current);
+                literal = false;
             }
-            if (current == '%' || current == '_' || current == escape) {
-                pattern.append(escape);
-            }
-            pattern.append(current);
         }
         return pattern.toString();
     }
@@ -236,14 +241,15 @@ public final class PerplexhubRsqlBackendAdapter implements RsqlBackendAdapter {
                 Root<?> root,
                 CriteriaQuery<?> query,
                 CriteriaBuilder criteriaBuilder,
-                boolean toManySubqueries) {
+                boolean toManySubqueries,
+                List<RSQLCustomPredicate<?>> customPredicates) {
             this.request = request;
             this.root = root;
             this.query = query;
             this.criteriaBuilder = criteriaBuilder;
             this.toManySubqueries = toManySubqueries;
             this.roots.put(request.definition().entity(), root);
-            this.customPredicates = customPredicates(request.operators(), request.jpaOperators());
+            this.customPredicates = customPredicates;
         }
 
         private Predicate predicate(Node node) {
@@ -301,7 +307,8 @@ public final class PerplexhubRsqlBackendAdapter implements RsqlBackendAdapter {
             Root<?> element = subquery.from(request.definition().entity());
             subquery.select(criteriaBuilder.literal(1)).where(
                     criteriaBuilder.equal(element, root),
-                    new PredicateContext(request, element, query, criteriaBuilder, false).predicate(positive));
+                    new PredicateContext(request, element, query, criteriaBuilder, false, customPredicates)
+                            .predicate(positive));
             Predicate exists = criteriaBuilder.exists(subquery);
             return negationOf == null ? exists : criteriaBuilder.not(exists);
         }

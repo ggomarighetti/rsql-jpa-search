@@ -56,4 +56,8 @@ public class Ticket {
     public String getTitle() {
         return title;
     }
+
+    public String getNote() {
+        return note;
+    }
 }

@@ -26,6 +26,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.format.support.DefaultFormattingConversionService;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -170,9 +171,11 @@ class SearchRegressionPostgresIT {
                 .paging()
                 .build();
         CompiledSearch<Ticket> compiled = lookups.compile("number==1", null, PageRequest.of(0, 10), definition);
+        Specification<Ticket> specification = compiled.specification();
+        Pageable pageable = compiled.pageable();
         unknown.set(true);
 
-        assertThatThrownBy(() -> tickets.findAll(compiled.specification(), compiled.pageable()))
+        assertThatThrownBy(() -> tickets.findAll(specification, pageable))
                 .isInstanceOf(RsqlFilterValidationException.class);
     }
 

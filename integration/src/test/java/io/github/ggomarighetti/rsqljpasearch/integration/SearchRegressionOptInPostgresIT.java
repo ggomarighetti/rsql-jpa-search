@@ -102,7 +102,9 @@ class SearchRegressionOptInPostgresIT {
 
     @Test
     void textPatternLimitsDescribeTheExecutedPattern() {
-        assertThatThrownBy(() -> titles("title=like=*printer*", byTitle()))
+        Sort sort = byTitle();
+
+        assertThatThrownBy(() -> titles("title=like=*printer*", sort))
                 .isInstanceOf(SearchProtectionException.class);
     }
 

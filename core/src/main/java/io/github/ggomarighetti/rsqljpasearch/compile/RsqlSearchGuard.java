@@ -128,10 +128,12 @@ final class RsqlSearchGuard {
             if (distinct && engine.duplicatesToManyMatches()) {
                 Specification<T> withDistinct = compiled;
                 // The sort is validated after the filter, so the choice waits until the query is built.
-                compiled = (root, query, criteriaBuilder) -> (protection.distinctConflictsWithSort()
-                                ? existsForSameEntity(compile(rsql, ast, definition, false), definition.entity())
-                                : withDistinct)
-                        .toPredicate(root, query, criteriaBuilder);
+                compiled = (root, query, criteriaBuilder) -> {
+                    Specification<T> chosen = protection.distinctConflictsWithSort()
+                            ? existsForSameEntity(compile(rsql, ast, definition, false), definition.entity())
+                            : withDistinct;
+                    return chosen.toPredicate(root, query, criteriaBuilder);
+                };
             }
             return guardDeferredFailures(compiled);
         } catch (IllegalArgumentException exception) {
