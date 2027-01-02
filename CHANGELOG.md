@@ -3,6 +3,85 @@
 All notable changes to this project are documented here. Releases follow
 Semantic Versioning and release notes are maintained from Conventional Commits.
 
+## [2.0.2](https://github.com/ggomarighetti/rsql-jpa-search/compare/v2.0.1...v2.0.2) (2027-01-02)
+
+This patch release corrects compiled searches that returned the wrong rows,
+failed in the database, or reported server-side failures as request
+validation errors. Two further corrections change the results of filters that
+work today, so they ship as backend options that stay off by default
+([#129](https://github.com/ggomarighetti/rsql-jpa-search/pull/129)).
+
+### Bug Fixes
+
+- Join the relations used by filters with `LEFT JOIN`. An `OR` branch or a
+  null check on an optional relation no longer drops entities without it, so
+  `status==OPEN,team==support` keeps open entities that have no team and
+  `team=isnull=true` finds them.
+- Sort through optional relations with `LEFT JOIN` when a subtype field forces
+  criteria sorting, as Spring Data does for its own sort.
+- Move a to-many filter into `EXISTS` when the sort needs a relation, ignores
+  case, or sets null handling. `SELECT DISTINCT` cannot order by those
+  expressions and the request used to fail in the database. Requests that
+  already worked keep the same SQL.
+- Honor `false` in `=isnull=` and `=notnull=`. The argument was accepted and
+  ignored, so `=isnull=false` ran as `IS NULL`.
+- Filter the declared path when a selector is named like the path of another
+  field. The filter used to end on the other field's column.
+- Stop applying wildcard limits to `=icase=`, which is an equality.
+- Apply the `filter.text` limits to `==` and `!=` when strict equality is off,
+  where `*` runs as a wildcard and `^` ignores case.
+- Report only `IllegalArgumentException` from the backend and from query
+  specifications as `RSQL_RULES_FORBIDDEN` or `QUERY_RULES_FORBIDDEN`. Any
+  other failure now propagates instead of reaching the client as a validation
+  error.
+
+### Features
+
+- Add `rsql.jpa.search.rsql.perplexhub.explicit-like-wildcards`. LIKE
+  operators match the argument as written: `*` and `%` are the only
+  wildcards, `_` is plain text and `\` escapes. This is the syntax the
+  `filter.text` limits describe. By default every argument is still matched
+  as a substring.
+- Add `rsql.jpa.search.rsql.perplexhub.to-many-subqueries`. Each comparison on
+  a to-many path runs in its own `EXISTS`, so `tag==urgent;tag==vip` matches
+  entities that have both elements, negated operators mean that no element
+  matches, and no `DISTINCT` is needed.
+- Both options are also available on `PerplexhubRsqlBackendOptions`, and
+  custom backends can describe the same capabilities through two default
+  methods on `RsqlBackendAdapter`: `wildcardEquality()` and
+  `duplicatesToManyMatches()`.
+
+### Dependencies
+
+- Update the Spring Boot dependency baseline from 4.1.2 to 4.2.1.
+- Update test and build tooling, including Maven 3.10.3, Surefire/Failsafe
+  3.7.0, Maven Source Plugin 3.5.0, and datasource-proxy 1.11.2.
+
+### Build and CI
+
+- Retry Maven Central downloads longer when the repository answers HTTP 429.
+- Refresh verification, security scanning, and release actions.
+
+### Documentation
+
+- Rewrite the README around the updated search tutorial, with diagrams of the
+  request flow and the search contract.
+- Document operator semantics, the new backend options, and which failures
+  are reported as validation errors.
+
+### Compatibility
+
+- Keep the existing modular Maven coordinates and Java 17 minimum.
+- The public API only grows. Existing `RsqlBackendAdapter` implementations
+  compile and run unchanged.
+- Review code that relied on non-validation failures surfacing as
+  `RsqlFilterValidationException` or `SearchQueryValidationException`: it now
+  receives the original exception. Custom predicates and query specifications
+  should throw `IllegalArgumentException` or the validation exception to
+  reject a value.
+- Filters through optional relations can return more rows than before, because
+  entities without the relation are no longer dropped.
+
 ## [2.0.1](https://github.com/ggomarighetti/rsql-jpa-search/compare/v2.0.0...v2.0.1) (2026-11-12)
 
 This patch release updates the default backend to PerplexHub RSQL 7.0.3.

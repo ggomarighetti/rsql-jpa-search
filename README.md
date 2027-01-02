@@ -95,17 +95,17 @@ With Maven:
 <dependency>
   <groupId>io.github.ggomarighetti</groupId>
   <artifactId>rsql-jpa-search-spring-boot-starter</artifactId>
-  <version>2.0.1</version>
+  <version>2.0.2</version>
 </dependency>
 ```
 
 Or with Gradle Kotlin DSL:
 
 ```kotlin
-implementation("io.github.ggomarighetti:rsql-jpa-search-spring-boot-starter:2.0.1")
+implementation("io.github.ggomarighetti:rsql-jpa-search-spring-boot-starter:2.0.2")
 ```
 
-Version 2.0.1 uses Perplexhub `rsql-jpa` and `rsql-common` 7.0.3. Applications
+Version 2.0.2 uses Perplexhub `rsql-jpa` and `rsql-common` 7.0.3. Applications
 without Spring Boot can assemble the [individual modules](docs/ARCHITECTURE.md#modules).
 
 ### 2. Declare the search contract
